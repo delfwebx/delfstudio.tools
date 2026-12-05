@@ -107,7 +107,7 @@ Then open http://localhost:8000. Opening a page straight from disk will not work
 
 ## Hosting
 
-- GitHub Pages: Settings, Pages, deploy from the `main` branch, root folder.
+- GitHub Pages: Settings, Pages, deploy from the `main` branch, root folder. Live at https://tools.delfstudio.com (the `CNAME` file sets this; DNS is a `tools` CNAME to `delfwebx.github.io` in the delfstudio.com zone on Namecheap cPanel). delfstudio.com itself is the Shopify store, which redirects `/tools` and `/tools/mediaplayer` here.
 - cPanel or other Apache hosting: upload every file, including `.htaccess`.
 
 ## Licence
