@@ -7,6 +7,7 @@ Free, single-purpose web tools. Each tool lives in its own folder and runs entir
 | PDF Optimiser | `pdf-optimiser/` | Makes large PDF files smaller, without uploading them |
 | Image Optimiser | `image-optimiser/` | Shrinks photos for email and web: compression levels, target file size, resize, batch rename, ZIP download |
 | Image Cropper | `image-cropper/` | Crops to ratios, exact social sizes, circles or rounded corners, then optimises; queue for batches |
+| Media Player | `mediaplayer/` | Searches and plays music from YouTube, SoundCloud, Vimeo, Audius, Archive.org and direct files; saved playlists, share links, visualizer, video mode |
 | QR Code Generator | `qr-code-generator/` | Makes static QR codes (link, text, Wi-Fi, email, phone, WhatsApp, contact card) with colours, shapes and a logo |
 | Email Click Heatmap | `email-click-heatmap/` | Specialised: tags links in Salesforce Marketing Cloud emails and draws a click heatmap from exported click data |
 | Keyword Explorer | `keyword-explorer/` | Specialised: free autocomplete keyword ideas; with the visitor's own DataForSEO account adds volume, difficulty, CPC, trend, top 10 and Site Explorer |
@@ -56,6 +57,17 @@ Two layers:
 The DataForSEO login is stored in `sessionStorage`, or `localStorage` when "Remember on this device" is ticked, and is only ever sent to `api.dataforseo.com`. There is no shared key in the code, so the public page costs the site owner nothing. Keyword lists live in `localStorage` under `ks-lists`. A link such as `keyword-explorer/?q=kyoto+hotels` starts a search straight away.
 
 To add a country, add a line to `LOCATIONS` at the top of `app.js` with its DataForSEO `location_code` and Google `gl` code.
+
+## Media Player
+
+- `mediaplayer/index.html`: the whole tool in one file (page, styles and script).
+
+Nothing is hosted. Songs play through each platform's official embed (YouTube IFrame API, SoundCloud Widget API, Vimeo Player API) or, for Audius, Archive.org and direct files, a plain `<video>` element.
+
+- **Search:** Audius and Archive.org need no key. YouTube search needs the visitor's own YouTube Data API v3 key, Vimeo search their own access token (both entered in Settings, kept in `localStorage`). SoundCloud is links only, as its API is closed to new apps.
+- **Playlists:** kept in `localStorage` under `delfstudio.mediaplayer.v1`. Edits stay unsaved until "Save playlist". Share links carry the playlist in the URL hash (`#pl=`), so no server is involved.
+- **Visualizer:** Bars, Lines, Ripples and Speaker, drawn on a canvas. Audius, Archive.org and files that allow it get a live analyser (Web Audio). YouTube, SoundCloud and Vimeo keep their sound inside their own players, so those get a beat-driven ambient animation, labelled "Ambient visual".
+- **Play video:** off by default (music mode with a full-size visualizer). Embedded players are never hidden: in music mode they shrink to a 200 x 200 corner window, which keeps within YouTube's embed rules.
 
 ## QR Code Generator
 
