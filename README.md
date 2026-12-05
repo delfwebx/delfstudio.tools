@@ -67,7 +67,7 @@ Nothing is hosted. Songs play through each platform's official embed (YouTube IF
 - **Search:** Audius and Archive.org need no key. YouTube search needs the visitor's own YouTube Data API v3 key, Vimeo search their own access token (both entered in Settings, kept in `localStorage`). SoundCloud is links only, as its API is closed to new apps.
 - **Playlists:** kept in `localStorage` under `delfstudio.mediaplayer.v1`. Edits stay unsaved until "Save playlist". Share links carry the playlist in the URL hash (`#pl=`), so no server is involved.
 - **Visualizer:** Bars, Lines, Ripples and Speaker, drawn on a canvas. Audius, Archive.org and files that allow it get a live analyser (Web Audio). YouTube, SoundCloud and Vimeo keep their sound inside their own players, so those get a beat-driven ambient animation, labelled "Ambient visual".
-- **Play video:** off by default (music mode with a full-size visualizer). Embedded players are never hidden: in music mode they shrink to a 200 x 200 corner window, which keeps within YouTube's embed rules.
+- **View:** Music (default: full-size visualizer, embedded player shrinks to a 200 x 200 corner window, which keeps within YouTube's embed rules), Video (full video, slim visualizer strip below) and Split (video left, visualizer right; stacked on phones; on desktop the player widens to the full page and the playlist moves below). Songs with no video always show the full visualizer.
 
 ## QR Code Generator
 

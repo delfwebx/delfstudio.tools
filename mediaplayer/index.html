@@ -93,11 +93,13 @@ main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;p
 .vizbar .lbl{font-size:14px;color:var(--muted);margin-right:2px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden;background:var(--surface)}
 .seg button{border:0;border-radius:0;min-height:40px;padding:0 14px;font-size:14px}
-.switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;font-weight:500;min-height:44px;margin-left:auto}
-.switch input{appearance:none;width:44px;height:26px;border-radius:99px;background:var(--line);position:relative;cursor:pointer;margin:0;transition:background .2s}
-.switch input::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 3px #0004}
-.switch input:checked{background:var(--accent)}
-.switch input:checked::after{left:21px}
+.vizbar .gap{flex:1}
+.stage.split{aspect-ratio:32/9;min-height:320px}
+.stage.split>#yt,.stage.split>#scWrap,.stage.split>#vm,.stage.split>video{inset:0 50% 0 0;width:50%;background:#000}
+.stage.split>#viz{inset:0 0 0 50%;width:50%;border-left:1px solid #ffffff14}
+.stage.split>.vtag{inset:14px auto auto calc(50% + 14px)}
+@media(min-width:901px){body.split main{grid-template-columns:minmax(0,1fr)}body.split .side{position:static}}
+@media(max-width:700px){.stage.split{aspect-ratio:8/9}.stage.split>#yt,.stage.split>#scWrap,.stage.split>#vm,.stage.split>video{inset:0 0 50% 0;width:100%;height:50%}.stage.split>#viz{inset:50% 0 0 0;width:100%;height:50%;border-left:0;border-top:1px solid #ffffff14}.stage.split>.vtag{inset:calc(50% + 14px) auto auto 14px}}
 </style>
 <main>
   <section>
@@ -128,7 +130,8 @@ main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;p
       <div class="seg" id="vizModes">
         <button data-m="bars">Bars</button><button data-m="wave">Lines</button><button data-m="ripples">Ripples</button><button data-m="speaker">Speaker</button>
       </div>
-      <label class="switch"><input type="checkbox" id="vidToggle"> Play video</label>
+      <span class="gap"></span><span class="lbl">View</span>
+      <div class="seg" id="viewModes"><button data-v="music">Music</button><button data-v="video">Video</button><button data-v="split">Split</button></div>
     </div>
 
 <style>
@@ -258,9 +261,10 @@ const srcName = t => t === 'ytlist' ? 'YT Playlist' : (SOURCES[typeSrc(t)] || SO
 const srcColor = t => (SOURCES[typeSrc(t)] || SOURCES.file).color;
 
 /* ---------- state ---------- */
-const defaults = { playlists: [], openId: null, shuffle: false, repeat: 'all', ytKey: '', vmToken: '', video: false, viz: 'bars', sources: { yt: true, sc: true, vm: true, audius: true, ia: true, file: true } };
+const defaults = { playlists: [], openId: null, shuffle: false, repeat: 'all', ytKey: '', vmToken: '', view: 'music', viz: 'bars', sources: { yt: true, sc: true, vm: true, audius: true, ia: true, file: true } };
 let S = Object.assign({}, defaults, load() || {});
 S.sources = Object.assign({}, defaults.sources, S.sources);
+if (!['music', 'video', 'split'].includes(S.view)) S.view = S.video ? 'video' : 'music';
 let W = blank(), dirty = false, playIdx = -1, playType = null, playing = false, fileIsVideo = false;
 const opened = S.playlists.find(p => p.id === S.openId);
 if (opened) W = clone(opened);
@@ -419,7 +423,7 @@ function render() {
   $('#bRep').classList.toggle('on', S.repeat !== 'off');
   $('#bRep').textContent = S.repeat === 'one' ? '🔂' : '🔁';
   document.querySelectorAll('#vizModes button').forEach(b => b.classList.toggle('on', b.dataset.m === S.viz));
-  $('#vidToggle').checked = S.video;
+  document.querySelectorAll('#viewModes button').forEach(b => b.classList.toggle('on', b.dataset.v === S.view));
 }
 
 /* ---------- saving ---------- */
@@ -517,15 +521,17 @@ function setPlaying(on) { playing = on; $('#bPlay').textContent = on ? '⏸' : '
 
 function layout() {
   const isFrame = IFRAME.includes(playType);
-  const showVideo = playIdx >= 0 && S.video && (isFrame || fileIsVideo);
+  const showVideo = playIdx >= 0 && S.view !== 'music' && (isFrame || fileIsVideo);
+  const split = showVideo && S.view === 'split';
+  $('#stage').classList.toggle('split', split); document.body.classList.toggle('split', split);
   const frameEl = { yt: document.getElementById('yt'), ytlist: document.getElementById('yt'), sc: $('#scWrap'), vm: $('#vm') }[playType];
   ['yt', 'scWrap', 'vm'].forEach(id => { const el = document.getElementById(id); el.classList.remove('show', 'mini'); });
   if (isFrame && frameEl) { frameEl.classList.add('show'); frameEl.classList.toggle('mini', !showVideo); }
   [mA, mB].forEach(m => m.classList.toggle('show', m === cur && !isFrame && showVideo));
   $('#empty').classList.toggle('show', playIdx < 0);
-  // visualizer: fills the stage in music mode, slim strip under the video in video mode
+  // visualizer: fills the stage in music mode, right half in split mode, slim strip under the video in video mode
   const viz = $('#viz');
-  if (showVideo) { $('#strip').appendChild(viz); $('#strip').classList.add('show'); }
+  if (showVideo && !split) { $('#strip').appendChild(viz); $('#strip').classList.add('show'); }
   else { $('#stage').prepend(viz); $('#strip').classList.remove('show'); }
   viz.classList.add('show');
   sizeViz();
@@ -721,7 +727,7 @@ function frame(ts) {
 function roundRect(x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); g.fill(); }
 requestAnimationFrame(frame);
 $('#vizModes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.viz = b.dataset.m; persist(); render(); });
-$('#vidToggle').addEventListener('change', e => { S.video = e.target.checked; persist(); layout(); toast(S.video ? 'Video on' : 'Music mode: visualizer on'); });
+$('#viewModes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.view = b.dataset.v; persist(); render(); layout(); toast({ music: 'Music: full visualizer', video: 'Video: full screen video', split: 'Split: video left, visualizer right' }[S.view]); });
 
 /* ---------- dialog ---------- */
 function ask(title, html, okText = 'OK') {
