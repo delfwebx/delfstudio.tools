@@ -367,7 +367,7 @@ const SEARCH = {
     return (j.data || []).slice(0, 12).map(t => ({ rid: uid(), type: 'audius', ref: t.id, src: `${host}/v1/tracks/${t.id}/stream?app_name=DelfStudioMediaPlayer`, title: t.title, author: t.user?.name, thumb: t.artwork?.['150x150'] }));
   },
   async ia(q) {
-    const query = `(${q}) AND mediatype:(audio)`;
+    const query = `(${q}) AND mediatype:(audio) AND (collection:(audio_music OR netlabels OR etree OR georgeblood OR 78rpm OR jamendo-albums) OR subject:(music)) AND NOT collection:(oldtimeradio OR podcasts OR audio_podcast)`;
     const j = await (await fetch(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(query)}&fl[]=identifier&fl[]=title&fl[]=creator&rows=12&sort[]=downloads+desc&output=json`)).json();
     return (j.response?.docs || []).map(d => ({ rid: uid(), type: 'ia', ref: d.identifier, src: 'https://archive.org/details/' + d.identifier, title: [].concat(d.title || d.identifier)[0], author: [].concat(d.creator || '')[0], thumb: `https://archive.org/services/img/${d.identifier}` }));
   }
@@ -696,8 +696,8 @@ function frame(ts) {
     }
     g.globalAlpha = 1;
   } else {
-    const cy = VH / 2, R = Math.min(VH * .4, VW * .2), pump = 1 + bass * .09, tw = 1 + high * .25;
-    const spots = VW > VH * 1.5 ? [VW * .3, VW * .7] : [VW / 2];
+    const two = VW > VH * 1.5, cy = VH / 2, R = Math.min(VH * .34, VW * (two ? .15 : .3)), pump = 1 + bass * .09, tw = 1 + high * .25;
+    const spots = two ? [VW * .28, VW * .72] : [VW / 2];
     spots.forEach(cx => {
       g.fillStyle = '#0E1411'; roundRect(cx - R * 1.25, cy - R * 1.35, R * 2.5, R * 2.7, 18);
       // woofer
