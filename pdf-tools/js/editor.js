@@ -124,6 +124,7 @@ function signaturePad() {
     dlg.setAttribute('aria-label', 'Your signature');
     dlg.innerHTML = `<div class="sig-box">
       <h2>Your signature</h2>
+      <p class="hint" style="margin-top:-8px">Draw it, type your name, or upload a picture of it. Then press Use signature.</p>
       <div class="sig-last" hidden><button type="button" class="btn" data-k="last">Use the same signature</button><img alt="Your last signature"></div>
       <div class="tabs sig-tabs" role="tablist">
         <button type="button" role="tab" data-t="draw" aria-selected="true">Draw</button>
@@ -296,7 +297,8 @@ function signaturePad() {
 let pdfjsLib = null;
 export function setPdfjs(lib) { pdfjsLib = lib; }
 
-export function openEditor({ sources, pages, startUid, onChange, onClose }) {
+export function openEditor({ sources, pages, startUid, task, onChange, onClose }) {
+  let hasFields = false;
   let pos = Math.max(0, pages.findIndex((p) => p.uid === startUid));
   let sel = null;   // selected item
   let geom = null;  // { cw, ch, rot, W0, H0 }
@@ -331,8 +333,8 @@ export function openEditor({ sources, pages, startUid, onChange, onClose }) {
         <button type="button" class="btn" data-k="del">Delete</button>
       </div>
     </div>
-    <div class="ed-stage"><div class="ed-paper"><canvas aria-hidden="true"></canvas><div class="ed-fields"></div><div class="ed-layer"></div></div><p class="ed-msg">Opening the page</p></div>
-    <p class="ed-hint"></p>`;
+    <p class="ed-hint" aria-live="polite"></p>
+    <div class="ed-stage"><div class="ed-paper"><canvas aria-hidden="true"></canvas><div class="ed-fields"></div><div class="ed-layer"></div></div><p class="ed-msg">Opening the page</p></div>`;
   document.body.append(ed);
   document.body.classList.add('ed-open');
   const q = (s) => ed.querySelector(s);
@@ -362,7 +364,8 @@ export function openEditor({ sources, pages, startUid, onChange, onClose }) {
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
     fieldsEl.innerHTML = ''; layer.innerHTML = '';
     q('.ed-msg').hidden = false;
-    q('.ed-hint').textContent = '';
+    hasFields = false;
+    q('.ed-hint').textContent = 'Opening the page';
     if (s.kind === 'pdf') {
       const pg = await s.view.getPage(p.idx + 1);
       if (page() !== p) return;
@@ -383,6 +386,39 @@ export function openEditor({ sources, pages, startUid, onChange, onClose }) {
     }
     q('.ed-msg').hidden = true;
     drawLayer();
+    hint();
+  }
+
+  // Tells the person what to do next, and points at the button for it.
+  function hint() {
+    ed.querySelectorAll('.hl').forEach((el) => el.classList.remove('hl'));
+    const h = q('.ed-hint');
+    const items = page().items;
+    let msg, point;
+    if (sel && (sel.kind === 'text' || sel.kind === 'date')) {
+      msg = 'Type your words in the box above. Drag the text into place and pull the round dot to make it bigger. Press Done when you are finished.';
+      point = '[data-k=done]';
+    } else if (sel) {
+      msg = 'Drag it into place. Pull the round dot to resize it, or tap × to remove it. Press Done when you are finished.';
+      point = '[data-k=done]';
+    } else if (items.length) {
+      msg = 'Tap anything you added to move or change it. Add more if you need, or press Done when you are finished.';
+      point = '[data-k=done]';
+    } else if (hasFields) {
+      msg = task === 'sign'
+        ? 'Tap Signature to sign this page. This form also has blue boxes you can type into.'
+        : 'Tap a blue box and type your answer. For lines without a box, tap Text, Date or Tick. Your answers are fixed in place when you save.';
+      point = task === 'sign' ? '[data-k=sig]' : null;
+    } else if (task === 'fill') {
+      msg = 'This page has no fill-in boxes. Tap Text, Date or Tick, then drag it onto the right line.';
+      point = '[data-k=text]';
+    } else {
+      msg = 'Tap Signature to sign this page. Use Text, Date or Tick to add anything else.';
+      point = '[data-k=sig]';
+    }
+    if (pages.length > 1 && !sel && items.length) msg += ' Use the arrows at the top to go to another page.';
+    h.textContent = msg;
+    if (point) q(point)?.classList.add('hl');
   }
 
   /* fillable fields */
@@ -391,9 +427,9 @@ export function openEditor({ sources, pages, startUid, onChange, onClose }) {
     let annots = [];
     try { annots = await pg.getAnnotations({ intent: 'display' }); } catch { annots = []; }
     const widgets = annots.filter((a) => a.subtype === 'Widget' && a.fieldName && !a.readOnly && !a.hidden);
-    if (!widgets.length) { q('.ed-hint').textContent = 'Tap Signature, Text, Date or Tick to add it, then drag it into place.'; return; }
+    if (!widgets.length) return;
+    hasFields = true;
     s.fieldValues ||= new Map();
-    q('.ed-hint').textContent = 'This form has fill-in boxes. Type straight into the blue boxes. Filled boxes are fixed in place when you save.';
     for (const a of widgets) {
       const [x1, y1, x2, y2] = vp.convertToViewportRectangle(a.rect);
       const L = Math.min(x1, x2) / dpr, T = Math.min(y1, y2) / dpr, Wd = Math.abs(x2 - x1) / dpr, Ht = Math.abs(y2 - y1) / dpr;
@@ -457,6 +493,7 @@ export function openEditor({ sources, pages, startUid, onChange, onClose }) {
       el._it = it;
       layer.append(el);
     }
+    if (q('.ed-msg').hidden) hint();
   }
 
   function place(it, cx, cy) {
@@ -496,6 +533,7 @@ export function openEditor({ sources, pages, startUid, onChange, onClose }) {
   }
 
   function updateSel() {
+    if (geom) queueMicrotask(hint);
     q('.ed-add').hidden = !!sel;
     q('.ed-sel').hidden = !sel;
     if (!sel) return;

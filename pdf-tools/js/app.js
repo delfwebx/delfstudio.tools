@@ -51,6 +51,8 @@ async function addFiles(fileList) {
     if (!$('name').value) $('name').value = baseName(files.find((f) => isPdf(f) || isImage(f))?.name || 'document') + '-edited';
   }
   render();
+  if (!before && pages.length === 1 && (task === 'sign' || task === 'fill')) editPage(pages[0].uid);
+  else if (!before && pages.length && task) $('guide').scrollIntoView({ block: 'start' });
 }
 
 const isPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
@@ -163,6 +165,7 @@ function updateStatus() {
   $('whichSel').disabled = !selected.size;
   if (!selected.size && document.querySelector('input[name=which]:checked').value === 'sel') document.querySelector('input[name=which][value=all]').checked = true;
   updateGo();
+  if (typeof updateGuide === 'function') updateGuide();
 }
 
 grid.addEventListener('click', (e) => {
@@ -201,6 +204,7 @@ Sortable.create(grid, {
   onEnd(ev) {
     if (ev.oldIndex === ev.newIndex) return;
     history.push(orderBefore);
+    flags.moved = true;
     if (history.length > 40) history.shift();
     const byUid = new Map(pages.map((p) => [p.uid, p]));
     pages = [...grid.children].map((el) => byUid.get(+el.dataset.uid)).filter(Boolean);
@@ -267,15 +271,137 @@ async function drawThumb(p, el) {
   el.querySelector('.thumb').prepend(c);
 }
 
+/* ---------- guided tasks ---------- */
+
+const flags = { opened: false, moved: false, deleted: false, every: false, downloaded: false };
+let task = null;
+const hasEdits = () => pages.some((p) => p.items.length) || [...sources.values()].some((s) => s.fieldValues && s.fieldValues.size);
+const nFiles = () => new Set(pages.map((p) => p.src)).size;
+const DL = { text: 'Press Download PDF', hl: '#go', done: () => flags.downloaded };
+const ADD = (what = 'your PDF') => ({ text: `Add ${what}: drop it in the box or tap Choose files`, hl: '#drop', done: () => pages.length > 0 });
+
+const TASKS = {
+  sign: { title: 'Sign a PDF', steps: () => [
+    ADD(),
+    { text: pages.length > 1 ? 'Tap the pen ✎ under the page you need to sign' : 'Tap the pen ✎ under the page', hl: '.page [data-a=e]', done: () => flags.opened },
+    { text: 'Tap Signature, sign, then drag it onto the line and press Done', done: () => hasEdits() && !editorOpen },
+    DL] },
+  fill: { title: 'Fill in a form', steps: () => [
+    ADD('the form'),
+    { text: 'Tap the pen ✎ under the page to fill in', hl: '.page [data-a=e]', done: () => flags.opened },
+    { text: 'Type into the blue boxes. No boxes? Use Text, Date or Tick. Press Done when finished', done: () => hasEdits() && !editorOpen },
+    DL] },
+  rotate: { title: 'Rotate or make landscape', steps: () => [
+    ADD(),
+    { text: 'Press Make landscape, or use the turn arrows under any page', hl: '#toLand, .page [data-a=r]', done: () => pages.some((p) => p.rot) },
+    DL] },
+  merge: { title: 'Merge files', steps: () => [
+    ADD('all the PDFs you want to join'),
+    { text: 'Need another file? Tap Add files', hl: '#more', done: () => nFiles() > 1 },
+    { text: 'Drag pages into the order you want', optional: true },
+    DL] },
+  reorder: { title: 'Reorder pages', steps: () => [
+    ADD(),
+    { text: 'Drag pages into the new order (on a phone, press and hold a page first)', hl: '#grid', done: () => flags.moved },
+    DL] },
+  delete: { title: 'Delete pages', steps: () => [
+    ADD(),
+    { text: 'Tap each page you want to remove', hl: '.page .thumb', done: () => selected.size > 0 || flags.deleted },
+    { text: 'Press Delete selected', hl: '#delSel', done: () => flags.deleted },
+    DL] },
+  extract: { title: 'Extract pages', steps: () => [
+    ADD(),
+    { text: 'Tap each page you want to keep', hl: '.page .thumb', done: () => selected.size > 0 },
+    { ...DL, text: 'Press Download PDF. Only the pages you tapped are saved' }] },
+  split: { title: 'Split a PDF', steps: () => [
+    ADD(),
+    { text: 'Choose how many pages go into each new file', hl: '#every', optional: true },
+    { ...DL, text: 'Press Download. You get a ZIP with all the files' }] },
+  photos: { title: 'Photos to PDF', steps: () => [
+    ADD('your photos'),
+    { text: 'Drag them into order and turn any that are sideways', optional: true },
+    DL] },
+  images: { title: 'PDF to images', steps: () => [
+    ADD(),
+    { text: 'Pick JPG or PNG and how sharp the pictures should be', optional: true },
+    { ...DL, text: 'Press Download. Several pages come as one ZIP' }] },
+  numbers: { title: 'Add page numbers', steps: () => [
+    ADD(),
+    { text: 'Choose where the numbers go under Page numbers', hl: '#numbers', done: () => !!$('numbers').value },
+    DL] },
+  watermark: { title: 'Add a watermark', steps: () => [
+    ADD(),
+    { text: 'Type your watermark text, for example DRAFT', hl: '#wm', done: () => !!$('wm').value.trim() },
+    DL] },
+  size: { title: 'Change to A4 or Letter', steps: () => [
+    ADD(),
+    { text: 'Choose A4 or US Letter under Page size', hl: '#size', done: () => $('size').value !== 'keep' },
+    DL] },
+};
+const TASK_MODE = { split: 'split', images: 'img' };
+
+function chooseTask(k) {
+  task = k;
+  for (const f in flags) flags[f] = false;
+  document.querySelectorAll('.task').forEach((b) => b.setAttribute('aria-pressed', b.dataset.task === k));
+  setMode(TASK_MODE[k] || 'pdf');
+  if (k === 'extract' && selected.size) $('whichSel').checked = true;
+  updateGuide();
+  const target = pages.length ? $('guide') : $('guide');
+  target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+}
+document.querySelectorAll('.task').forEach((b) => (b.onclick = () => chooseTask(b.dataset.task)));
+$('gChange').onclick = () => {
+  task = null; updateGuide();
+  document.querySelectorAll('.task').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+  document.querySelector('.tasks-wrap').scrollIntoView({ block: 'center' });
+  document.querySelector('.task').focus();
+};
+
+let editorOpen = false;
+function updateGuide() {
+  document.querySelectorAll('.hl').forEach((el) => el.classList.remove('hl'));
+  const g = $('guide');
+  if (!task) { g.hidden = true; return; }
+  const t = TASKS[task];
+  if (task === 'extract' && selected.size && !$('whichSel').disabled) $('whichSel').checked = true;
+  const steps = t.steps();
+  let now = -1;
+  steps.forEach((st, i) => { if (now < 0 && !st.optional && !st.done()) now = i; });
+  $('gTitle').textContent = now < 0 ? `${t.title}: all done` : t.title;
+  const ol = $('gSteps');
+  ol.innerHTML = '';
+  steps.forEach((st, i) => {
+    const li = document.createElement('li');
+    const isDone = !st.optional && st.done();
+    li.className = i === now ? 'now' : isDone ? 'done' : '';
+    li.textContent = st.text;
+    if (st.optional) { const o = document.createElement('i'); o.textContent = ' (optional)'; li.append(o); }
+    if (i === now) li.setAttribute('aria-current', 'step');
+    ol.append(li);
+  });
+  g.hidden = false;
+  if (now >= 0 && steps[now].hl && !editorOpen) document.querySelectorAll(steps[now].hl).forEach((el) => el.classList.add('hl'));
+  let fin = g.querySelector('.guide-fin');
+  if (!fin) { fin = document.createElement('p'); fin.className = 'guide-fin'; g.append(fin); }
+  fin.textContent = now < 0 ? 'Your file is in your downloads. Pick another task above, or change something and download again.' : '';
+  fin.hidden = now >= 0;
+}
+
 /* ---------- sign and fill in ---------- */
 
 function editPage(uid) {
+  flags.opened = true; editorOpen = true; updateGuide();
   openEditor({
-    sources, pages, startUid: uid,
+    sources, pages, startUid: uid, task,
     onChange() { dirty = true; },
     onClose() {
+      editorOpen = false;
       for (const p of pages) { const el = cards.get(p.uid); if (el && el.querySelector('.thumb canvas')) queueThumb(p.uid); }
       render();
+      // Bring the next thing to press into view.
+      const next = task && document.querySelector('.hl');
+      if (next) requestAnimationFrame(() => next.scrollIntoView({ block: 'center' }));
     },
   });
 }
@@ -357,7 +483,7 @@ $('reverse').onclick = () => {
 };
 $('delSel').onclick = () => {
   if (!selected.size) return;
-  snapshot(); pages = pages.filter((p) => !selected.has(p.uid)); selected.clear(); afterChange();
+  snapshot(); pages = pages.filter((p) => !selected.has(p.uid)); selected.clear(); flags.deleted = true; afterChange();
 };
 $('undo').onclick = () => {
   const prev = history.pop();
@@ -367,7 +493,7 @@ $('undo').onclick = () => {
   $('drop').hidden = true; $('work').hidden = false;
   render();
 };
-$('reset').onclick = () => { if (confirmLeave()) resetAll(); };
+$('reset').onclick = () => { if (confirmLeave()) { resetAll(); for (const f in flags) flags[f] = false; updateGuide(); } };
 
 function confirmLeave() { return pages.length < 2 || window.confirm('Remove all pages and start over?'); }
 function resetAll() {
@@ -382,17 +508,18 @@ function flash(msg) { const r = $('result'); r.className = 'result'; r.textConte
 
 /* ---------- panel ---------- */
 
-document.querySelectorAll('.tabs [role=tab]').forEach((t) => {
-  t.onclick = () => {
-    mode = t.id.slice(4);
-    document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.setAttribute('aria-selected', b === t));
-    for (const m of ['pdf', 'split', 'img']) $('pane-' + m).hidden = m !== mode;
-    $('result').textContent = '';
-    updateGo();
-  };
-});
-$('numbers').onchange = () => { $('numFormat').hidden = !$('numbers').value; };
-$('every').oninput = updateGo;
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.setAttribute('aria-selected', b.id === 'tab-' + m));
+  for (const x of ['pdf', 'split', 'img']) $('pane-' + x).hidden = x !== m;
+  $('result').textContent = '';
+  updateGo();
+}
+document.querySelectorAll('.tabs [role=tab]').forEach((t) => { t.onclick = () => { setMode(t.id.slice(4)); updateGuide(); }; });
+$('numbers').onchange = () => { $('numFormat').hidden = !$('numbers').value; updateGuide(); };
+$('every').oninput = () => { flags.every = true; updateGo(); updateGuide(); };
+$('wm').oninput = () => updateGuide();
+$('size').onchange = () => updateGuide();
 document.querySelectorAll('input[name=which]').forEach((r) => (r.onchange = updateGo));
 
 const chosen = () => (document.querySelector('input[name=which]:checked').value === 'sel' ? pages.filter((p) => selected.has(p.uid)) : pages);
@@ -479,7 +606,7 @@ $('go').onclick = async () => {
 function pdfOptions() {
   return { size: $('size').value, numbers: $('numbers').value, numFormat: $('numFormat').value, watermark: $('wm').value.trim() };
 }
-function done(msg) { const r = $('result'); r.className = 'result ok'; r.textContent = msg; }
+function done(msg) { const r = $('result'); r.className = 'result ok'; r.textContent = msg; flags.downloaded = true; updateGuide(); }
 function fmtSize(b) { return b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1) + ' MB'; }
 function download(blob, filename) {
   const a = document.createElement('a');
