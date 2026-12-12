@@ -1,9 +1,11 @@
 // PDF Tools by Delf Studio. Everything runs in the browser; files are never uploaded.
-import { PDFDocument, StandardFonts, rgb, degrees } from '../vendor/pdf-lib.mjs';
+import { PDFDocument, StandardFonts, rgb, degrees, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup } from '../vendor/pdf-lib.mjs';
 import * as pdfjs from '../vendor/pdf.mjs';
 import Sortable from '../vendor/sortable.mjs';
 import { zipSync } from '../vendor/fflate.mjs';
+import { openEditor, baseDims, toView, drawItems, itemPng, setPdfjs } from './editor.js';
 
+setPdfjs(pdfjs);
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.mjs', import.meta.url).href;
 
 const $ = (id) => document.getElementById(id);
@@ -79,7 +81,7 @@ async function addPdf(file) {
     sizes.push({ w: x1 - x0, h: y1 - y0, rot0: ((p.rotate % 360) + 360) % 360 });
   }
   sources.set(id, { id, kind: 'pdf', name: file.name, bytes, view, lib, sizes, thumbs: new Map() });
-  for (let i = 0; i < view.numPages; i++) pages.push({ uid: ++uidSeq, src: id, idx: i, rot: 0 });
+  for (let i = 0; i < view.numPages; i++) pages.push({ uid: ++uidSeq, src: id, idx: i, rot: 0, items: [] });
 }
 
 async function addImage(file) {
@@ -97,7 +99,7 @@ async function addImage(file) {
   const w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight;
   const id = ++srcSeq;
   sources.set(id, { id, kind: 'img', name: file.name, bmp, png: /png|gif|webp/i.test(file.type), sizes: [{ w, h, rot0: 0 }], thumbs: new Map() });
-  pages.push({ uid: ++uidSeq, src: id, idx: 0, rot: 0 });
+  pages.push({ uid: ++uidSeq, src: id, idx: 0, rot: 0, items: [] });
 }
 
 /* ---------- page grid ---------- */
@@ -105,6 +107,7 @@ async function addImage(file) {
 const ICONS = {
   l: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>',
   r: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>',
+  e: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
 
@@ -114,8 +117,9 @@ function makeCard(p) {
   el.dataset.uid = p.uid;
   const s = sources.get(p.src);
   const label = s.kind === 'pdf' ? `${s.name}, page ${p.idx + 1}` : s.name;
-  el.innerHTML = `<button type="button" class="thumb" aria-pressed="false"><span class="wait">Loading</span><span class="tick" aria-hidden="true">✓</span><span class="num"></span></button>
+  el.innerHTML = `<button type="button" class="thumb" aria-pressed="false"><span class="wait">Loading</span><span class="tick" aria-hidden="true">✓</span><span class="num"></span><span class="badge-ed" hidden></span></button>
     <div class="page-foot"><span class="src"></span><span class="acts">
+      <button type="button" class="ic" data-a="e" aria-label="Sign or fill in">${ICONS.e}</button>
       <button type="button" class="ic" data-a="l" aria-label="Rotate left">${ICONS.l}</button>
       <button type="button" class="ic" data-a="r" aria-label="Rotate right">${ICONS.r}</button>
       <button type="button" class="ic del" data-a="x" aria-label="Delete page">${ICONS.x}</button></span></div>`;
@@ -140,6 +144,9 @@ function render() {
     const sel = selected.has(p.uid);
     el.classList.toggle('is-sel', sel);
     el.querySelector('.thumb').setAttribute('aria-pressed', sel);
+    const b = el.querySelector('.badge-ed');
+    b.hidden = !p.items.length;
+    b.textContent = p.items.length ? `✎ ${p.items.length}` : '';
     const vis = el.querySelector('.thumb canvas');
     if (vis) vis.style.transform = p.rot ? `rotate(${p.rot}deg)` : '';
   });
@@ -163,6 +170,7 @@ grid.addEventListener('click', (e) => {
   if (!card) return;
   const uid = +card.dataset.uid;
   const act = e.target.closest('[data-a]');
+  if (act && act.dataset.a === 'e') { editPage(uid); return; }
   if (act) {
     snapshot();
     const p = pages.find((q) => q.uid === uid);
@@ -189,7 +197,7 @@ Sortable.create(grid, {
   delayOnTouchOnly: true,
   filter: '.ic',
   preventOnFilter: false,
-  onStart() { orderBefore = pages.map((p) => ({ ...p })); },
+  onStart() { orderBefore = pages.map((p) => ({ ...p, items: [...p.items] })); },
   onEnd(ev) {
     if (ev.oldIndex === ev.newIndex) return;
     history.push(orderBefore);
@@ -246,17 +254,74 @@ async function drawThumb(p, el) {
     ctx.drawImage(s.bmp, 0, 0, c.width, c.height);
   }
   if (!cached) { const keep = document.createElement('canvas'); keep.width = c.width; keep.height = c.height; keep.getContext('2d').drawImage(c, 0, 0); s.thumbs.set(p.idx, keep); }
+  const cur0 = pages.find((q) => q.uid === p.uid);
+  if (cur0 && cur0.items.length) {
+    const { W0, H0 } = baseDims(s, p.idx);
+    drawItems(c.getContext('2d'), cur0.items, 0, c.width, c.height, W0, H0);
+  }
   c.setAttribute('aria-hidden', 'true');
   const cur = pages.find((q) => q.uid === p.uid);
   if (cur && cur.rot) c.style.transform = `rotate(${cur.rot}deg)`;
   el.querySelector('.wait')?.remove();
+  el.querySelector('.thumb canvas')?.remove();
   el.querySelector('.thumb').prepend(c);
+}
+
+/* ---------- sign and fill in ---------- */
+
+function editPage(uid) {
+  openEditor({
+    sources, pages, startUid: uid,
+    onChange() { dirty = true; },
+    onClose() {
+      for (const p of pages) { const el = cards.get(p.uid); if (el && el.querySelector('.thumb canvas')) queueThumb(p.uid); }
+      render();
+    },
+  });
+}
+let dirty = false;
+
+// A copy of a source with its form boxes filled in and fixed in place, made only when needed.
+async function filled(src, needView) {
+  if (src.kind !== 'pdf' || !src.fieldValues || !src.fieldValues.size) return { lib: src.lib, view: src.view };
+  if (!src.filled || src.filled.ver !== src.fieldsVer) {
+    const lib = await PDFDocument.load(src.bytes, { updateMetadata: false });
+    const form = lib.getForm();
+    for (const [name, val] of src.fieldValues) {
+      try {
+        const f = form.getField(name);
+        if (f instanceof PDFTextField) f.setText(String(val ?? ''));
+        else if (f instanceof PDFCheckBox) (val ? f.check() : f.uncheck());
+        else if (f instanceof PDFRadioGroup) { if (val) f.select(val); }
+        else if (f instanceof PDFDropdown || f instanceof PDFOptionList) { if (val) f.select(val); else f.clear(); }
+      } catch (e) { console.warn('Could not fill', name, e); }
+    }
+    try {
+      form.flatten();
+      // Flattening can leave the page pointing at boxes that no longer exist; tidy those links away.
+      for (const pg of lib.getPages()) {
+        const arr = pg.node.Annots();
+        if (!arr) continue;
+        for (let i = arr.size() - 1; i >= 0; i--) if (!lib.context.lookup(arr.get(i))) arr.remove(i);
+      }
+    } catch (e) {
+      // Text the standard font cannot show (for example Arabic) stops flattening; keep the boxes fillable instead.
+      console.warn(e);
+      try { form.updateFieldAppearances(); } catch {}
+    }
+    src.filled = { ver: src.fieldsVer, lib, view: null };
+  }
+  if (needView && !src.filled.view) {
+    const bytes = await src.filled.lib.save();
+    src.filled.view = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+  }
+  return src.filled;
 }
 
 /* ---------- page tools ---------- */
 
 function snapshot() {
-  history.push(pages.map((p) => ({ ...p })));
+  history.push(pages.map((p) => ({ ...p, items: [...p.items] })));
   if (history.length > 40) history.shift();
 }
 function afterChange() { render(); if (!pages.length) $('result').textContent = ''; }
@@ -434,17 +499,20 @@ async function buildPdf(list, opts) {
 
   // Copy or embed each source once, so shared fonts and images are not repeated in the file.
   const prepared = new Map();
+  const embedded = new Map();
   for (const s of new Set(list.map((p) => p.src))) {
     const src = sources.get(s);
+    const lib = (await filled(src)).lib;
     const idxs = [...new Set(list.filter((p) => p.src === s).map((p) => p.idx))];
     const m = new Map();
     if (src.kind === 'pdf') {
       if (redraw) {
-        const srcPages = src.lib.getPages();
+        const srcPages = lib.getPages();
         const emb = await out.embedPages(idxs.map((i) => srcPages[i]), idxs.map((i) => boxOf(srcPages[i])));
         idxs.forEach((i, k) => m.set(i, { emb: emb[k] }));
       } else {
-        const copies = await out.copyPages(src.lib, idxs);
+        const copies = await out.copyPages(lib, idxs);
+        m.lib = lib;
         idxs.forEach((i, k) => m.set(i, { copy: copies[k], used: false }));
       }
     } else {
@@ -460,7 +528,7 @@ async function buildPdf(list, opts) {
     const prep = prepared.get(p.src).get(p.idx);
     const { w, h, rot0 } = src.sizes[p.idx];
     const r = (rot0 + p.rot) % 360;
-    let page, W, H, raw = null;
+    let page, W, H, raw = null, box;
 
     if (prep.copy && !prep.used) {
       // Fast path: keep the original page with links and form fields, only change its rotation.
@@ -470,15 +538,17 @@ async function buildPdf(list, opts) {
       const cb = page.getCropBox();
       raw = { x: cb.x, y: cb.y, w: cb.width, h: cb.height, r };
       W = r % 180 ? cb.height : cb.width; H = r % 180 ? cb.width : cb.height;
+      box = { ox: 0, oy: 0, cw: W, ch: H, s: 1 };
     } else {
       if (prep.copy) {
         // The same page used twice: copy it again.
-        const [again] = await out.copyPages(src.lib, [p.idx]);
+        const [again] = await out.copyPages(prepared.get(p.src).lib, [p.idx]);
         page = out.addPage(again);
         page.setRotation(degrees(r));
         const cb = page.getCropBox();
         raw = { x: cb.x, y: cb.y, w: cb.width, h: cb.height, r };
         W = r % 180 ? cb.height : cb.width; H = r % 180 ? cb.width : cb.height;
+        box = { ox: 0, oy: 0, cw: W, ch: H, s: 1 };
       } else {
         let iw, ih; // natural size of the thing we draw, before rotation
         if (prep.emb) { iw = prep.emb.width; ih = prep.emb.height; }
@@ -492,6 +562,7 @@ async function buildPdf(list, opts) {
         page = out.addPage([W, H]);
         const sc = Math.min(W / dw, H / dh);
         const ox = (W - dw * sc) / 2, oy = (H - dh * sc) / 2;
+        box = { ox, oy, cw: dw * sc, ch: dh * sc, s: sc };
         // Anchor so the turned drawing lands exactly in the box (ox, oy, dw*sc, dh*sc).
         const anchor = {
           0: [ox, oy],
@@ -503,6 +574,19 @@ async function buildPdf(list, opts) {
         if (prep.emb) page.drawPage(prep.emb, { ...o, xScale: sc, yScale: sc });
         else page.drawImage(prep.img, { ...o, width: iw * sc, height: ih * sc });
       }
+    }
+
+    for (const it of p.items) {
+      let emb = embedded.get(it.key);
+      if (!emb) { emb = await out.embedPng(await itemPng(it)); embedded.set(it.key, emb); }
+      const [uu, vv] = toView(it.u, it.v, p.rot);
+      const X = box.ox + uu * box.cw, Y = box.oy + (1 - vv) * box.ch;
+      const iw = it.w * box.s, ih = it.h * box.s;
+      const th = (-(it.a + p.rot) * Math.PI) / 180; // counter-clockwise, as PDF expects
+      const ax = X - (iw / 2 * Math.cos(th) - ih / 2 * Math.sin(th));
+      const ay = Y - (iw / 2 * Math.sin(th) + ih / 2 * Math.cos(th));
+      const m = mapPt(raw, ax, ay, (th * 180) / Math.PI);
+      page.drawImage(emb, { x: m.x, y: m.y, width: iw, height: ih, rotate: degrees(m.a) });
     }
 
     if (opts.watermark) {
@@ -535,6 +619,10 @@ async function buildPdf(list, opts) {
 
 // Draws text given in upright (as shown) coordinates, mapping them onto a page that may carry a /Rotate value.
 function drawText(page, raw, text, X, Y, ang, o) {
+  const m = mapPt(raw, X, Y, ang);
+  page.drawText(text, { x: m.x, y: m.y, size: o.size, font: o.font, color: o.color, opacity: o.opacity, rotate: degrees(m.a) });
+}
+function mapPt(raw, X, Y, ang) {
   let x = X, y = Y, a = ang;
   if (raw && raw.r) {
     const { w, h, r } = raw;
@@ -543,7 +631,7 @@ function drawText(page, raw, text, X, Y, ang, o) {
     else if (r === 270) { x = Y; y = h - X; a = ang + 270; }
   }
   if (raw) { x += raw.x; y += raw.y; }
-  page.drawText(text, { x, y, size: o.size, font: o.font, color: o.color, opacity: o.opacity, rotate: degrees(a) });
+  return { x, y, a };
 }
 
 function boxOf(pg) {
@@ -572,7 +660,7 @@ async function pageImage(p, fmt, dpi) {
   const type = fmt === 'png' ? 'image/png' : 'image/jpeg';
   let c;
   if (s.kind === 'pdf') {
-    const page = await s.view.getPage(p.idx + 1);
+    const page = await (await filled(s, true)).view.getPage(p.idx + 1);
     const rotation = (page.rotate + p.rot) % 360;
     const v1 = page.getViewport({ scale: 1, rotation });
     const scale = Math.min(dpi / 72, Math.sqrt(MAX_PIXELS / (v1.width * v1.height)));
@@ -594,6 +682,12 @@ async function pageImage(p, fmt, dpi) {
     ctx.translate(c.width / 2, c.height / 2);
     ctx.rotate((p.rot * Math.PI) / 180);
     ctx.drawImage(s.bmp, -iw / 2, -ih / 2, iw, ih);
+  }
+  if (p.items.length) {
+    const { W0, H0 } = baseDims(s, p.idx);
+    const ctx = c.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    drawItems(ctx, p.items, p.rot, c.width, c.height, W0, H0);
   }
   const blob = await new Promise((res) => c.toBlob(res, type, 0.9));
   c.width = c.height = 0;
@@ -625,6 +719,6 @@ window.addEventListener('drop', (e) => {
   addFiles(e.dataTransfer.files);
 });
 
-window.addEventListener('beforeunload', (e) => { if (pages.length && history.length) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => { if (pages.length && (history.length || dirty)) { e.preventDefault(); e.returnValue = ''; } });
 
 render();

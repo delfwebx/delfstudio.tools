@@ -5,7 +5,7 @@ Free, single-purpose web tools. Each tool lives in its own folder and runs entir
 | Tool | Folder | What it does |
 |---|---|---|
 | PDF Optimiser | `pdf-optimiser/` | Makes large PDF files smaller, without uploading them |
-| PDF Tools | `pdf-tools/` | Rotates, merges, splits, reorders, numbers and watermarks PDF pages; photos to PDF and PDF to images |
+| PDF Tools | `pdf-tools/` | Signs and fills in PDFs; rotates, merges, splits, reorders, numbers and watermarks pages; photos to PDF and PDF to images |
 | Image Optimiser | `image-optimiser/` | Shrinks photos for email and web: compression levels, target file size, resize, batch rename, ZIP download |
 | Image Cropper | `image-cropper/` | Crops to ratios, exact social sizes, circles or rounded corners, then optimises; queue for batches |
 | Media Player | `mediaplayer/` | Searches and plays music from YouTube, SoundCloud, Vimeo, Audius, Archive.org and direct files; saved playlists, share links, visualizer, video mode |
@@ -82,6 +82,7 @@ Codes are static: the content is stored in the code itself, so nothing passes th
 
 - `pdf-tools/index.html`: the page (layout, styles, copy).
 - `pdf-tools/js/app.js`: page grid, page tools, and building the PDFs, ZIPs and images.
+- `pdf-tools/js/editor.js`: the sign and fill-in screen (signature pad, text, dates, ticks, the PDF's own form boxes).
 - `pdf-tools/vendor/`: [pdf-lib](https://pdf-lib.js.org/) 1.17.1 (MIT) writes the PDFs, [PDF.js](https://mozilla.github.io/pdf.js/) 4.10.38 legacy build (Apache 2.0) draws the previews and images, [SortableJS](https://sortablejs.github.io/Sortable/) 1.15.6 (MIT) handles dragging, and [fflate](https://github.com/101arrowz/fflate) 0.8.2 (MIT) makes the ZIPs.
 
 ## PDF Optimiser
