@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF Tools by Delf Studio: rotate, merge, split and tidy up PDFs, free and private</title>
+<meta name="description" content="Rotate pages, turn a PDF to landscape, merge files, reorder or delete pages, split a PDF, turn photos into a PDF, save pages as images, and add page numbers or a watermark. Free, no sign-up, and your files never leave your device.">
+<meta property="og:title" content="PDF Tools by Delf Studio">
+<meta property="og:description" content="Rotate, merge, split, reorder and number PDF pages right in your browser. Your files never leave your device.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#FBF7F0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232E3B34'/%3E%3Crect x='14' y='18' width='22' height='30' rx='3' fill='none' stroke='%23FBF7F0' stroke-width='4'/%3E%3Crect x='28' y='12' width='22' height='30' rx='3' fill='%232E3B34' stroke='%23FBF7F0' stroke-width='4'/%3E%3Ccircle cx='46' cy='46' r='6' fill='%23C9785B'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Caladea:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#FBF7F0;--surface:#FFFFFF;--sunk:#F3ECE0;--ink:#2E3B34;--muted:#5F6E66;--line:#E8DFD1;
+  --accent:#A85D44;--accent-ink:#FFFFFF;--mark:#F5DED4;--mark-ink:#8E4A35;--dot:#C9785B;
+  --bad:#B03A2E;--warn:#8A5A12;
+  --sans:"Poppins","Segoe UI",Helvetica,Arial,sans-serif;
+  --serif:"Caladea",Georgia,"Times New Roman",serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --paper:#1C2420;--surface:#26312B;--sunk:#171E1A;--ink:#F6F0E6;--muted:#A9B5AD;--line:#39463F;
+    --accent:#E39C80;--accent-ink:#1C2420;--mark:#5B3B2F;--mark-ink:#F8E3DA;--dot:#E39C80;
+    --bad:#F09285;--warn:#E5B466;color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+a{color:inherit}
+h1,h2,h3,p{margin:0}
+[hidden]{display:none !important}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+
+.wrap{max-width:1180px;margin:0 auto;padding:0 clamp(18px,4vw,32px)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 0}
+.wm{font:300 19px/1 var(--sans);letter-spacing:-.02em;text-decoration:none}
+.wm b{font-weight:700}
+.wm i{font-style:normal;font-weight:700;color:var(--dot)}
+.top-note{font-size:13.5px;color:var(--muted)}
+
+.hero{padding:clamp(20px,5vw,48px) 0 clamp(22px,4vw,32px)}
+.hero h1{font:700 clamp(34px,6.6vw,62px)/1 var(--sans);letter-spacing:-.035em;text-wrap:balance}
+.hero p{font:400 clamp(18px,2.3vw,20px)/1.55 var(--serif);color:var(--muted);max-width:62ch;margin-top:16px}
+.can{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px;padding:0;list-style:none}
+.can li{font-size:13.5px;font-weight:500;padding:4px 11px;border-radius:99px;background:var(--sunk);color:var(--muted)}
+
+.drop{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;
+  min-height:220px;padding:28px 20px;border:2px dashed var(--muted);border-radius:20px;background:var(--surface);cursor:pointer;transition:background .15s,border-color .15s}
+.drop:hover,.drop.is-over{border-color:var(--accent);background:var(--mark)}
+.drop.is-over{border-style:solid}
+.drop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.drop:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+.drop strong{font:600 clamp(19px,3vw,23px)/1.25 var(--sans);letter-spacing:-.01em}
+.drop span{color:var(--muted);font-size:14.5px}
+.drop .pick{margin-top:10px}
+.notice{margin-top:12px;font-size:14px;color:var(--bad)}
+.notice:empty{display:none}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 16px;border-radius:99px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:600;font-size:14px;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.btn.primary:hover{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.big{padding:13px 22px;font-size:15.5px;width:100%}
+.btn.ghost{border-color:transparent;background:none;color:var(--muted);font-weight:500;padding-inline:8px}
+.btn.ghost:hover{color:var(--ink);border-color:transparent;text-decoration:underline}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.file{position:relative;overflow:hidden}
+.btn.file input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
+.btn.file:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+
+.work{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:clamp(18px,3vw,32px);align-items:start}
+.pages-col{min-width:0;display:flex;flex-direction:column;gap:12px}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.bar .btn{padding:7px 12px;font-size:13.5px;font-weight:500}
+.bar .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+.status{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+.status b{color:var(--ink);font-weight:600}
+.status .target{color:var(--mark-ink);background:var(--mark);padding:1px 9px;border-radius:99px;font-weight:600;font-size:12.5px}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:14px;padding:16px;border-radius:18px;background:var(--sunk);border:1px solid var(--line);min-height:200px;align-content:start}
+.page{position:relative;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:var(--surface);border:2px solid transparent;cursor:grab;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.page.is-sel{border-color:var(--accent);background:var(--mark)}
+.page.sortable-ghost{opacity:.35}
+.page.sortable-chosen{box-shadow:0 8px 24px rgba(20,26,23,.22)}
+.thumb{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1;border-radius:8px;background:var(--sunk);overflow:hidden;cursor:pointer;border:0;padding:0;width:100%}
+.thumb img,.thumb canvas{max-width:100%;max-height:100%;display:block;box-shadow:0 1px 4px rgba(20,26,23,.25);background:#fff;transition:transform .18s ease}
+.thumb .wait{font-size:12px;color:var(--muted)}
+.tick{position:absolute;top:6px;left:6px;width:22px;height:22px;border-radius:50%;border:2px solid var(--muted);background:var(--surface);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:transparent}
+.page.is-sel .tick{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.num{position:absolute;bottom:6px;right:6px;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--ink);color:var(--paper);font-variant-numeric:tabular-nums}
+.page-foot{display:flex;flex-direction:column;align-items:stretch;gap:2px}
+.src{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;text-align:center}
+.acts{display:flex;gap:2px;justify-content:center}
+.ic{width:30px;height:30px;border-radius:50%;border:1px solid transparent;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--muted);padding:0}
+.ic:hover{border-color:var(--line);color:var(--ink);background:var(--paper)}
+.ic.del:hover{color:var(--bad)}
+.ic svg{width:17px;height:17px}
+
+.panel{display:flex;flex-direction:column;gap:16px;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--surface);position:sticky;top:16px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:99px;background:var(--sunk)}
+.tabs button{border:0;background:none;padding:8px 6px;border-radius:99px;cursor:pointer;font-weight:600;font-size:13.5px;color:var(--muted)}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--paper)}
+.field{display:flex;flex-direction:column;gap:6px;border:0;padding:0;margin:0;min-width:0}
+.field > label,.field > legend{font-weight:600;font-size:14.5px;padding:0}
+.field select,.field input[type=number],.field input[type=text]{width:100%;padding:9px 10px;border:1px solid var(--muted);border-radius:10px;background:var(--paper);font-size:15px}
+.pair{display:flex;align-items:center;gap:8px}
+.pair input{flex:1;min-width:0}
+.pair span{color:var(--muted);font-size:14px;flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{position:relative;cursor:pointer}
+.chip input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.chip span{display:block;padding:7px 13px;border:1px solid var(--line);border-radius:99px;background:var(--paper);font-weight:500;font-size:14px;white-space:nowrap}
+.chip:hover span{border-color:var(--muted)}
+.chip input:checked + span{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.chip input:focus-visible + span{outline:2px solid var(--accent);outline-offset:3px}
+.chip input:disabled + span{opacity:.45;cursor:not-allowed}
+.hint{font-size:13px;line-height:1.45;color:var(--muted)}
+.hint.bad{color:var(--bad)}
+.panel hr{border:0;border-top:1px solid var(--line);margin:0}
+.result{font-size:14px;line-height:1.5;color:var(--muted)}
+.result.ok{color:var(--ink)}
+.result.bad{color:var(--bad)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.spin{animation-duration:2.4s}.thumb img,.thumb canvas{transition:none}}
+
+.dropveil{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(20,26,23,.55);color:#fff;font:600 22px/1.3 var(--sans);pointer-events:none}
+
+.about{margin-top:clamp(56px,10vw,104px);padding-top:clamp(32px,6vw,56px);border-top:1px solid var(--line)}
+.about h2{font:700 clamp(24px,3.6vw,32px)/1.15 var(--sans);letter-spacing:-.02em;margin-bottom:16px}
+.about section > p,.about li{font:400 18px/1.65 var(--serif);max-width:66ch}
+.about section > p + p{margin-top:14px}
+.about section + section{margin-top:clamp(40px,7vw,64px)}
+.about ol{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:8px}
+.about ol li::marker{font-family:var(--sans);font-weight:600;font-size:.85em}
+.faq details{border-bottom:1px solid var(--line);max-width:70ch}
+.faq details:first-of-type{border-top:1px solid var(--line)}
+.faq summary{cursor:pointer;padding:15px 0;font-weight:600;font-size:16px;list-style-position:inside}
+.faq details p{font:400 17.5px/1.65 var(--serif);color:var(--muted);padding:0 0 18px}
+footer{margin-top:clamp(56px,9vw,96px);padding:26px 0 40px;border-top:1px solid var(--line);font-size:13.5px;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+
+@media (max-width:900px){
+  .work{grid-template-columns:1fr}
+  .panel{position:static}
+  .top-note{display:none}
+}
+@media (max-width:520px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px}
+  .bar .sep{display:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="wm" href="../" aria-label="Delf Studio tools, home">delf<b>studio</b><i>.</i></a>
+    <span class="top-note">PDF Tools</span>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1>Fix up any PDF in a few taps.</h1>
+      <p>Turn sideways pages the right way, put several files together, pull out the pages you need, or make a PDF from photos. Everything happens in your browser, so your files stay on your device.</p>
+      <ul class="can" aria-label="What you can do">
+        <li>Rotate and landscape</li><li>Merge</li><li>Reorder</li><li>Delete pages</li><li>Extract</li><li>Split</li><li>Photos to PDF</li><li>PDF to images</li><li>Page numbers</li><li>Watermark</li><li>A4 or Letter size</li>
+      </ul>
+    </div>
+
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,image/gif,image/heic,.heic,.heif" multiple>
+      <strong>Drop your PDFs or photos here</strong>
+      <span>or choose them from your device. Add several to merge them into one.</span>
+      <span class="btn primary pick" aria-hidden="true">Choose files</span>
+    </label>
+    <p class="notice" id="notice" role="alert"></p>
+
+    <div id="work" hidden>
+      <div class="work">
+        <div class="pages-col">
+          <div class="bar" role="toolbar" aria-label="Page tools">
+            <label class="btn file">Add files<input type="file" id="more" accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,image/gif,image/heic,.heic,.heif" multiple></label>
+            <span class="sep"></span>
+            <button class="btn" type="button" id="rotL">Rotate left</button>
+            <button class="btn" type="button" id="rotR">Rotate right</button>
+            <button class="btn" type="button" id="toLand">Make landscape</button>
+            <button class="btn" type="button" id="toPort">Make portrait</button>
+            <span class="sep"></span>
+            <button class="btn" type="button" id="selAll">Select all</button>
+            <button class="btn" type="button" id="selNone">Clear selection</button>
+            <button class="btn" type="button" id="reverse">Reverse order</button>
+            <button class="btn" type="button" id="delSel">Delete selected</button>
+            <span class="sep"></span>
+            <button class="btn ghost" type="button" id="undo">Undo</button>
+            <button class="btn ghost" type="button" id="reset">Start over</button>
+          </div>
+          <p class="status" aria-live="polite"><span id="count"></span><span class="target" id="target"></span></p>
+          <div class="grid" id="grid" aria-label="Pages. Tap a page to select it. Drag to change the order."></div>
+          <p class="hint">Tap a page to select it. Drag pages to change their order. The rotate and landscape buttons change the selected pages, or every page when none are selected.</p>
+        </div>
+
+        <form class="panel" id="panel" onsubmit="return false" autocomplete="off">
+          <div class="tabs" role="tablist" aria-label="What to save">
+            <button type="button" role="tab" id="tab-pdf" aria-controls="pane-pdf" aria-selected="true">PDF</button>
+            <button type="button" role="tab" id="tab-split" aria-controls="pane-split" aria-selected="false">Split</button>
+            <button type="button" role="tab" id="tab-img" aria-controls="pane-img" aria-selected="false">Images</button>
+          </div>
+
+          <fieldset class="field">
+            <legend>Pages to include</legend>
+            <div class="chips">
+              <label class="chip"><input type="radio" name="which" value="all" checked><span>All pages</span></label>
+              <label class="chip"><input type="radio" name="which" value="sel" id="whichSel"><span>Selected only</span></label>
+            </div>
+          </fieldset>
+
+          <div id="pane-pdf" role="tabpanel" aria-labelledby="tab-pdf" class="field" style="gap:16px">
+            <div class="field">
+              <label for="size">Page size</label>
+              <select id="size">
+                <option value="keep" selected>Keep each page as it is</option>
+                <option value="a4">A4 (210 × 297 mm)</option>
+                <option value="letter">US Letter (8.5 × 11 in)</option>
+              </select>
+              <p class="hint">A4 and Letter follow each page's direction, so landscape pages stay landscape.</p>
+            </div>
+            <div class="field">
+              <label for="numbers">Page numbers</label>
+              <select id="numbers">
+                <option value="" selected>None</option>
+                <option value="bc">Bottom centre</option>
+                <option value="br">Bottom right</option>
+                <option value="tr">Top right</option>
+              </select>
+              <select id="numFormat" aria-label="Number style" hidden>
+                <option value="n">1, 2, 3</option>
+                <option value="pn">Page 1 of 12</option>
+                <option value="slash">1 / 12</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="wm">Watermark</label>
+              <input id="wm" type="text" maxlength="60" placeholder="For example: DRAFT or CONFIDENTIAL">
+              <p class="hint">Leave empty for no watermark. It is printed lightly across the middle of each page.</p>
+            </div>
+          </div>
+
+          <div id="pane-split" role="tabpanel" aria-labelledby="tab-split" class="field" style="gap:16px" hidden>
+            <div class="field">
+              <label for="every">Make a new file every</label>
+              <div class="pair">
+                <input id="every" type="number" inputmode="numeric" min="1" step="1" value="1">
+                <span>page(s)</span>
+              </div>
+              <p class="hint" id="splitHint"></p>
+            </div>
+          </div>
+
+          <div id="pane-img" role="tabpanel" aria-labelledby="tab-img" class="field" style="gap:16px" hidden>
+            <fieldset class="field">
+              <legend>Save as</legend>
+              <div class="chips">
+                <label class="chip"><input type="radio" name="fmt" value="jpeg" checked><span>JPG</span></label>
+                <label class="chip"><input type="radio" name="fmt" value="png"><span>PNG</span></label>
+              </div>
+            </fieldset>
+            <div class="field">
+              <label for="dpi">Sharpness</label>
+              <select id="dpi">
+                <option value="96">Screen, small files</option>
+                <option value="150" selected>Sharp, good for sharing</option>
+                <option value="300">Print quality, large files</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="name">File name</label>
+            <input id="name" type="text" maxlength="120" spellcheck="false">
+          </div>
+
+          <hr>
+          <button class="btn primary big" type="button" id="go">Download PDF</button>
+          <p class="result" id="result" aria-live="polite"></p>
+        </form>
+      </div>
+    </div>
+
+    <div class="about">
+      <section>
+        <h2>How it works</h2>
+        <ol>
+          <li>Add one or more PDFs or photos. Every page shows up as a small preview, in the order you added them.</li>
+          <li>Rotate, reorder or delete pages. Select pages first to change only those.</li>
+          <li>Choose PDF to save one file, Split to cut it into several, or Images to save the pages as pictures.</li>
+          <li>Press download. Several files come together in one ZIP.</li>
+        </ol>
+      </section>
+
+      <section>
+        <h2>Why your files stay private</h2>
+        <p>The pages are read, changed and saved on your own computer or phone, inside the browser. Nothing is uploaded and nothing is stored, so it is safe for contracts, forms and other personal papers.</p>
+      </section>
+
+      <section class="faq">
+        <h2>Questions people ask</h2>
+        <details>
+          <summary>How do I turn a PDF to landscape?</summary>
+          <p>Add the file and press Make landscape. Every upright page turns a quarter to the right. If a page ends up upside down, use Rotate left or Rotate right on that page, then download.</p>
+        </details>
+        <details>
+          <summary>How do I merge PDFs?</summary>
+          <p>Add all the files at once, or add more later with Add files. Drag the pages into the order you want and press Download PDF.</p>
+        </details>
+        <details>
+          <summary>How do I take out only some pages?</summary>
+          <p>Tap the pages you need so they are selected, choose Selected only, and press Download PDF. To remove pages instead, select them and press Delete selected.</p>
+        </details>
+        <details>
+          <summary>Will links and form fields still work?</summary>
+          <p>Yes, as long as you keep each page at its own size and add no page numbers or watermark. Changing the page size or adding page numbers or a watermark redraws the pages, which keeps the look but drops clickable links and fillable fields.</p>
+        </details>
+        <details>
+          <summary>Can it open password-protected PDFs?</summary>
+          <p>No. Open the file in your PDF reader, save a copy without the password, then use that copy here.</p>
+        </details>
+        <details>
+          <summary>Can it make a PDF smaller?</summary>
+          <p>Use the <a href="../pdf-optimiser/">PDF Optimiser</a> for that. It is made for shrinking large files.</p>
+        </details>
+        <details>
+          <summary>Does it cost anything?</summary>
+          <p>No. It is free to use, with no sign-up and no watermark unless you add one yourself.</p>
+        </details>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <span>PDF Tools by Delf Studio.</span>
+    <span>Built with <a href="https://pdf-lib.js.org/" rel="noopener">pdf-lib</a> and <a href="https://mozilla.github.io/pdf.js/" rel="noopener">PDF.js</a>. <a href="https://github.com/delfwebx/delfstudio.tools" rel="noopener">Source code</a>.</span>
+  </footer>
+</div>
+<div class="dropveil" id="veil" hidden>Drop to add the files</div>
+
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"PDF Tools by Delf Studio","applicationCategory":"UtilitiesApplication","operatingSystem":"Any (runs in the browser)","description":"Rotate, merge, split, reorder, number and watermark PDF pages in your browser. Free, no sign-up, and files never leave your device.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
